@@ -1,98 +1,299 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sync Test</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Budget</title>
+<meta name="claude:search" content="A simple monthly budget tracker in naira with personal and business tabs. Add spending to categories and see how much is left under each limit, shown as bars.">
 <style>
-:root{color-scheme:light dark}
-body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:auto;padding:1rem}
-input,button{font:inherit;padding:.65rem;border-radius:.5rem;border:1px solid #888;width:100%;box-sizing:border-box;margin:.3rem 0}
-li{margin:.4rem 0;overflow-wrap:anywhere}
-</style></head><body>
-<h1>Folder sync test</h1>
-<input id="name" placeholder="Your name (use a different one on each phone)">
-<button id="pick">Choose sync folder</button>
-<button id="again" hidden>Reconnect to last folder</button>
-<input id="note" placeholder="Type a test note">
-<button id="save">Save note</button>
-<p id="status">Choose your folder to begin.</p>
-<ul id="list"></ul>
+:root{--bg:#f5f6f4;--card:#fff;--ink:#17211b;--mut:#5d6a62;--acc:#14724a;--on:#fff;--bad:#b3261e;--line:#dde2de;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#111512;--card:#1b211d;--ink:#e9efea;--mut:#9dada2;--acc:#52c08c;--on:#06150d;--bad:#ff8a80;--line:#2e3831;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#111512;--card:#1b211d;--ink:#e9efea;--mut:#9dada2;--acc:#52c08c;--on:#06150d;--bad:#ff8a80;--line:#2e3831;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+h1{font-size:1.4rem;margin:.2rem 0 .8rem}
+button,input{font:inherit;border-radius:.6rem;border:1px solid var(--line);padding:.65rem .8rem;background:var(--card);color:var(--ink);min-width:0}
+button{cursor:pointer}
+.go,[aria-pressed="true"]{background:var(--acc);color:var(--on);border-color:var(--acc)}
+.row{display:flex;gap:.5rem;align-items:center;margin:.5rem 0}
+.row>*{flex:1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:.9rem;padding:.9rem;margin:.7rem 0}
+.big{font-size:1.9rem;font-weight:700}
+.mut{color:var(--mut);font-size:.9rem}
+.bad{color:var(--bad)}
+.bar{height:.6rem;border-radius:1rem;background:var(--line);overflow:hidden;margin:.45rem 0}
+.bar i{display:block;height:100%;background:var(--acc)}
+.bar i.over{background:var(--bad)}
+select{font:inherit;border-radius:.6rem;border:1px solid var(--line);padding:.65rem;background:var(--card);color:var(--ink);min-width:0}
+h2{font-size:1.2rem;margin:1.4rem 0 .4rem}
+.row{flex-wrap:wrap}.row>*{flex:1 1 7rem}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:.3rem;padding:.5rem .5rem calc(.5rem + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--card) 80%,transparent);border-top:1px solid var(--line)}
+nav button{flex:1;padding:.5rem .2rem;font-size:.8rem}
+nav svg{display:block;margin:0 auto .15rem;width:1.4rem;height:1.4rem;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+nav[hidden],.row[hidden]{display:none}
+main{padding-bottom:5.5rem}
+</style></head><body><main>
+<h1>My Budget</h1>
+<div class="row" id="tabs"></div>
+<div class="row" id="mrow" style="flex-wrap:nowrap"><button id="prev">‹ Earlier</button><strong id="month" style="text-align:center"></strong><button id="next">Later ›</button></div>
+<div class="mut" id="status">Loading…</div>
+<div id="app" hidden>
+<div class="card" id="jc" hidden><strong>Joint budget folder</strong>
+<div class="row"><input id="jname" placeholder="Your name"></div>
+<div class="row"><button class="go" id="jpick">Choose sync folder</button><button id="jagain" hidden>Reconnect</button></div>
+<div class="mut" id="jstat">Use a different name on each phone, and keep it the same afterwards.</div>
+<div id="jback" hidden><div class="row"><button id="jdl">Download Joint backup</button></div>
+<div class="mut">Restore a Joint backup (replaces the Joint budget for you both):</div>
+<div class="row"><input type="file" id="jfile" accept=".json,application/json"></div>
+<div class="row"><button id="jres" class="bad" hidden>Replace Joint budget</button></div></div></div>
+<section data-s="Home">
+<div class="card" id="total"></div>
+<div class="card"><strong>Quick add spending</strong>
+<div class="row"><select id="qc" aria-label="Category or item"></select></div>
+<div class="row"><input id="qa" type="number" inputmode="decimal" placeholder="Amount ₦"><input id="qd" type="date" aria-label="Date"></div>
+<div class="row"><input id="qn" placeholder="Note (optional)"><button class="go" id="qgo">Add spending</button></div></div>
+<div class="card"><strong>Money received</strong>
+<div class="row"><input id="inc" type="number" inputmode="decimal" placeholder="Amount ₦"><button class="go" id="addinc">Add income</button></div>
+<div class="mut">Made a mistake? Add a minus amount.</div></div>
+</section>
+<section data-s="Budget">
+<div class="card" id="avail"></div>
+<h2>Budget</h2><div id="list"></div>
+<div class="card"><strong>Add a category</strong>
+<div class="row"><input id="nn" placeholder="Name"><input id="nl" type="number" inputmode="decimal" placeholder="Monthly limit ₦"></div>
+<div class="row"><button class="go" id="add">Add category</button></div></div>
+</section>
+<section data-s="Reports">
+<h2>Summary</h2><div class="card" id="sum"></div>
+<h2>History</h2><div class="card" id="hist"></div>
+</section>
+<section data-s="Settings">
+<details class="card"><summary style="cursor:pointer;padding:.2rem 0"><strong>App colour</strong></summary>
+<div class="row" id="swatches" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))"></div>
+<div class="row"><label for="color">Custom colour</label><input type="color" id="color" style="height:2.8rem;padding:.25rem"></div></details>
+<div class="card"><strong>Businesses</strong>
+<div class="row"><input id="bn" placeholder="Business name"><button id="badd">Add business</button><button id="bren">Rename current</button></div>
+<div class="row"><button id="bdel" class="bad" hidden>Delete current business</button></div></div>
+<div class="card"><strong>Backup</strong>
+<div class="row"><button class="go" id="dl" hidden>Download backup</button></div>
+<div class="mut">Restore from a backup file:</div>
+<div class="row"><input type="file" id="file" accept=".json,application/json"></div>
+<div class="row"><button id="res" hidden>Replace my budget with this file</button></div>
+<div class="mut" id="bmsg"></div></div>
+</section>
+</div></main>
+<nav id="nav" aria-label="Sections" hidden></nav>
 <script>
 const $=id=>document.getElementById(id);
-let dir=null,timer=null,reading=false;
-const say=t=>$("status").textContent=t;
-try{$("name").value=localStorage.getItem("syncName")||""}catch(e){}
-
-function store(mode,fn){
-  return new Promise((ok,no)=>{
-    const open=indexedDB.open("synctest",1);
-    open.onupgradeneeded=()=>open.result.createObjectStore("k");
-    open.onerror=()=>no(open.error);
-    open.onsuccess=()=>{
-      const r=fn(open.result.transaction("k",mode).objectStore("k"));
-      r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);
-    };
-  });
+const uid=()=>Math.random().toString(36).slice(2,9);
+const make=a=>a.map(n=>({id:uid(),n,l:0,s:{}}));
+let data={personal:make(["Food","Transport","Data and airtime","Bills","Savings"]),business:make(["Supplies","Software","Internet and power","Transport"])};
+let hist={},dirty=new Set(),tab="personal",d=new Date(),open=null,sub=null,page="Home",shown=10,save=()=>{};
+const pad=n=>String(n).padStart(2,"0"),ym=x=>x.getFullYear()+"-"+pad(x.getMonth()+1),key=()=>ym(d),today=()=>ym(new Date())+"-"+pad(new Date().getDate());
+const money=v=>(v<0?"-₦":"₦")+Math.abs(v).toLocaleString("en-NG",{maximumFractionDigits:2});
+const round=v=>Math.round(v*100)/100,add=a=>a.reduce((t,v)=>t+v,0);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const btn=(label,fn,cls)=>{const b=el("button",cls,label);b.onclick=fn;return b};
+const row=(...x)=>{const r=el("div","row");r.append(...x);return r};
+function upgrade(){
+ data.biz??=[{id:"business",name:"Business"}];data.inc??={};
+ for(const t of ["personal",...data.biz.map(b=>b.id)])for(const c of data[t]??=[]){c.id??=uid();for(const i of c.items??[])i.id??=uid()}
+ if(tab!=="personal"&&tab!=="joint"&&!data.biz.some(b=>b.id===tab))tab="personal";
 }
-
-async function read(){
-  if(!dir||reading)return;
-  reading=true;
-  try{
-    const items=[];
-    for await(const [file,handle] of dir.entries()){
-      if(!/^note-.*\.json$/.test(file)||handle.kind!=="file")continue;
-      const li=document.createElement("li");
-      try{
-        const x=JSON.parse(await (await handle.getFile()).text());
-        li.textContent=x.name+": "+x.note+" (saved "+new Date(x.time).toLocaleTimeString()+")";
-      }catch(e){li.textContent=file+": not ready yet"}
-      items.push(li);
+const changed=()=>{commit();save();draw()};
+const entries=k=>(hist[k]||[]).filter(e=>e.t===tab);
+const spentOf=(o,c,i,k)=>(o.s[k]||0)+add(entries(k).filter(e=>e.c===c&&(i===undefined||e.i===i)).map(e=>e.a));
+const catSpent=(c,k)=>spentOf(c,c.id,undefined,k)+add((c.items||[]).map(i=>i.s[k]||0));
+const spentAll=k=>add((data[tab]||[]).map(c=>catSpent(c,k)));
+const lim=(o,k)=>{const ks=Object.keys(o.m||{}).filter(x=>x<=k).sort();return ks.length?o.m[ks[ks.length-1]]:o.l};
+const catLim=(c,k)=>add((c.items||[]).map(i=>lim(i,k)))||lim(c,k);
+function addEntry(c,i,a,date,note){const k=date.slice(0,7);(hist[k]??=[]).push({id:uid(),t:tab,c,i,a:round(a),d:date,n:note||"",...(tab==="joint"?{by:me}:{})});dirty.add(k)}
+const viewDate=()=>key()===today().slice(0,7)?today():key()+"-01";
+const note=(s,l)=>el("div",l&&s>l?"bad":"mut",l?(s>l?money(s-l)+" over":money(l-s)+" left")+" · spent "+money(s)+" of "+money(l):"Spent "+money(s)+" · no limit set");
+const bar=(s,l)=>{const b=el("div","bar"),i=el("i",s>l&&l?"over":"");i.style.width=(l?Math.max(0,Math.min(100,s/l*100)):0)+"%";b.append(i);return b};
+function line(box,ph,label,fn,text,cls){const f=el("input");f.placeholder=ph;if(!text){f.type="number";f.inputMode="decimal"}box.append(row(f,btn(label,()=>{const v=text?f.value.trim():parseFloat(f.value);if(text?v:isFinite(v)){fn(v);changed()}},cls)))}
+function confirmBtn(label,fn){let sure=false;const b=btn(label,()=>{if(!sure){sure=true;b.textContent="Tap again to confirm";return}fn();changed()},"bad");return b}
+const arrow=(up,name,fn)=>{const x=btn(up?"▲":"▼",fn);x.style.flex="none";x.setAttribute("aria-label",(up?"Close ":"Open ")+name);x.setAttribute("aria-expanded",up);return x};
+function draw(){
+ const k=key(),cats=data[tab]||[];
+ paint();
+ $("mrow").hidden=page==="Settings";
+ document.querySelectorAll("section").forEach(s=>s.hidden=s.dataset.s!==page||(tab==="joint"&&!jdir));
+ $("jc").hidden=tab!=="joint"||!!jdir&&page!=="Settings";$("jback").hidden=!jdir;
+ $("nav").replaceChildren(...["Home","Budget","Reports","Settings"].map(n=>{const b=btn(n,()=>{page=n;shown=10;draw();scrollTo(0,0)});b.setAttribute("aria-pressed",n===page);b.insertAdjacentHTML("afterbegin",'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+{Home:"M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10",Budget:"M3 6h15v3M3 6v13h18V9H3M16 14h2",Reports:"M4 20h16M6 20v-7M12 20V4M18 20v-11",Settings:"M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4"}[n]+'"/></svg>');return b}));
+ $("month").textContent=d.toLocaleString("en",{month:"long",year:"numeric"});
+ $("tabs").replaceChildren(...[{id:"personal",name:"Personal"},...(data.biz||[]),{id:"joint",name:"Joint"}].map(t=>{const b=btn(t.name,()=>{tab=t.id;open=sub=null;shown=10;draw()});b.setAttribute("aria-pressed",t.id===tab);return b}));
+ $("bdel").hidden=["personal","business","joint"].includes(tab);$("bren").hidden=tab==="personal"||tab==="joint";
+ const kept=$("qc").value;
+ $("qc").replaceChildren(...cats.flatMap(c=>[new Option(c.n,c.id),...(c.items||[]).map(i=>new Option(c.n+" › "+i.n,c.id+"/"+i.id))]));
+ if([...$("qc").options].some(o=>o.value===kept))$("qc").value=kept;
+ $("list").textContent="";let L=0,S=0;
+ cats.forEach((c,n)=>{
+  const l=catLim(c,k),s=catSpent(c,k),items=c.items||[],card=el("div","card"),head=el("div","row");L+=l;S+=s;
+  head.style.flexWrap="nowrap";head.append(el("strong","",c.n),arrow(open===c.id,c.n,()=>{open=open===c.id?null:c.id;sub=null;draw()}));
+  card.append(head,bar(s,l),note(s,l));
+  if(open===c.id){
+   items.forEach((t,j)=>{
+    const box=el("div"),h=el("div","row"),ts=spentOf(t,c.id,t.id,k);box.style.cssText="border-top:1px solid var(--line);margin-top:.6rem";
+    h.style.flexWrap="nowrap";h.append(el("span","",t.n),arrow(sub===t.id,t.n,()=>{sub=sub===t.id?null:t.id;draw()}));box.append(h,note(ts,lim(t,k)));
+    if(sub===t.id){
+     line(box,"Amount spent ₦","Add spending",v=>addEntry(c.id,t.id,v,viewDate()),false,"go");
+     line(box,"Monthly limit ₦","Set limit",v=>(t.m??={})[k]=Math.max(0,v));
+     line(box,"New item name","Rename",v=>t.n=v,true);
+     box.append(row(confirmBtn("Delete item",()=>{items.splice(j,1);for(const m in hist)for(const e of hist[m])if(e.i===t.id){e.i=null;dirty.add(m)}for(const m in t.s)c.s[m]=(c.s[m]||0)+t.s[m]})));
     }
-    $("list").replaceChildren(...items);
-    say("Connected to “"+dir.name+"”. Last checked "+new Date().toLocaleTimeString()+".");
-  }catch(e){say("Could not read the folder: "+e.message)}
-  reading=false;
+    card.append(box);
+   });
+   const more=el("div");more.style.cssText="border-top:1px solid var(--line);margin-top:.8rem";
+   line(more,"New item, e.g. Duolingo","Add item",v=>(c.items??=[]).push({id:uid(),n:v,l:0,s:{}}),true,"go");
+   line(more,"Amount spent ₦",items.length?"Add other spending":"Add spending",v=>addEntry(c.id,null,v,viewDate()));
+   if(add(items.map(i=>lim(i,k))))more.append(el("div","mut","This category’s limit is the total of its item limits."));
+   else line(more,"Monthly limit ₦","Set limit",v=>(c.m??={})[k]=Math.max(0,v));
+   line(more,"New category name","Rename",v=>c.n=v,true);
+   const up=btn("Move up",()=>{cats.splice(n-1,0,cats.splice(n,1)[0]);changed()}),down=btn("Move down",()=>{cats.splice(n+1,0,cats.splice(n,1)[0]);changed()});
+   up.disabled=!n;down.disabled=n===cats.length-1;
+   more.append(row(up,down),row(confirmBtn("Delete category",()=>{cats.splice(n,1);open=null})));
+   card.append(more);
+  }
+  $("list").append(card);
+ });
+ const inc=data.inc?.[tab]||{},I=inc[k]||0;
+ const past=new Set([...Object.keys(inc),...Object.keys(hist),...cats.flatMap(c=>[c,...(c.items||[])].flatMap(o=>Object.keys(o.s)))]);
+ const carry=add([...past].filter(m=>m<k).map(m=>(inc[m]||0)-spentAll(m))),A=carry+I-S;
+ $("total").replaceChildren(el("div","mut","Available funds"),el("div","big"+(A<0?" bad":""),money(A)),bar(S,Math.max(carry+I,0.01)),el("div","mut","Carried over "+money(carry)+" · income "+money(I)+" · spent "+money(S)),el("div",L>carry+I?"bad":"mut","Budgeted "+money(L)+" · "+(L>carry+I?money(L-carry-I)+" more than you have":money(carry+I-L)+" still to plan")));
+ $("avail").replaceChildren(...[...$("total").childNodes].map(x=>x.cloneNode(true)));
+ const prev=ym(new Date(d.getFullYear(),d.getMonth()-1,1)),P=spentAll(prev);
+ const top=cats.map(c=>[c.n,catSpent(c,k),catSpent(c,prev),catLim(c,k)]).filter(x=>x[1]||x[2]).sort((a,b)=>b[1]-a[1]);
+ $("sum").replaceChildren(el("div","",money(S)+" spent this month · "+(S===P?"same as":money(Math.abs(S-P))+(S>P?" more than":" less than"))+" last month"),...top.map(([n,s,p,l])=>el("div",l&&s>l?"bad":"mut",n+": "+money(s)+" (last month "+money(p)+")"+(l&&s>l?" · over limit":""))));
+ const rows=entries(k).sort((a,b)=>b.d.localeCompare(a.d)).map(e=>{const c=cats.find(x=>x.id===e.c),i=c?.items?.find(x=>x.id===e.i);return [e.d+" · "+(c?c.n:"Deleted category")+(i?" › "+i.n:"")+" · "+money(e.a)+(e.n?" · "+e.n:"")+(e.by?" · by "+e.by:""),()=>{hist[k]=hist[k].filter(x=>x.id!==e.id);dirty.add(k)}]});
+ cats.forEach(c=>[c,...(c.items||[])].forEach(o=>{if(o.s[k])rows.push(["Earlier total, no details · "+(o===c?c.n:c.n+" › "+o.n)+" · "+money(o.s[k]),()=>delete o.s[k]])}));
+ $("hist").replaceChildren(...rows.slice(0,shown).map(([text,del])=>{const x=confirmBtn("Delete",del);x.style.flex="none";const r=row(el("span","mut",text),x);r.style.flexWrap="nowrap";return r}));
+ if(rows.length>shown)$("hist").append(row(btn("Show more",()=>{shown+=10;draw()})));
+ if(!rows.length)$("hist").append(el("div","mut","No spending recorded this month."));
 }
-
-function connect(handle){
-  dir=handle;clearInterval(timer);timer=setInterval(read,3000);read();
+const shift=n=>{shown=10;d=new Date(d.getFullYear(),d.getMonth()+n,1);$("qd").value=viewDate();draw()};
+$("prev").onclick=()=>shift(-1);$("next").onclick=()=>shift(1);$("qd").value=today();
+$("qgo").onclick=()=>{const v=parseFloat($("qa").value),[c,i]=$("qc").value.split("/");if(!isFinite(v)||!c)return;addEntry(c,i||null,v,$("qd").value||today(),$("qn").value.trim());$("qa").value=$("qn").value="";changed()};
+$("add").onclick=()=>{const n=$("nn").value.trim();if(!n)return;data[tab].push({id:uid(),n,l:0,m:{[key()]:Math.max(0,parseFloat($("nl").value)||0)},s:{}});$("nn").value=$("nl").value="";changed()};
+$("addinc").onclick=()=>{const v=parseFloat($("inc").value);if(!isFinite(v))return;const m=(data.inc[tab]??={}),k=key();m[k]=Math.max(0,round((m[k]||0)+v));$("inc").value="";changed()};
+$("badd").onclick=()=>{const n=$("bn").value.trim();if(!n)return;const id="b"+uid();data.biz.push({id,name:n});data[id]=make(["Supplies","Software","Transport"]);tab=id;$("bn").value="";changed()};
+$("bren").onclick=()=>{const n=$("bn").value.trim(),b=data.biz.find(x=>x.id===tab);if(!n||!b)return;b.name=n;$("bn").value="";changed()};
+let sure="";$("bdel").onclick=()=>{if(sure!==tab){sure=tab;$("bmsg").textContent="";$("bdel").textContent="Tap again to delete this business";return}data.biz=data.biz.filter(b=>b.id!==tab);delete data[tab];delete data.inc[tab];for(const m in hist){hist[m]=hist[m].filter(e=>e.t!==tab);dirty.add(m)}tab="personal";sure="";$("bdel").textContent="Delete current business";changed()};
+const hex=v=>/^#[0-9a-f]{6}$/i.test(v);
+function paint(){
+ const s=document.documentElement.style,c=hex(data.color)?data.color:null;
+ if(c){const [r,g,b]=[1,3,5].map(i=>{const v=parseInt(c.slice(i,i+2),16)/255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});s.setProperty("--acc",c);s.setProperty("--on",.2126*r+.7152*g+.0722*b>.179?"#000":"#fff")}else{s.removeProperty("--acc");s.removeProperty("--on")}
+ $("color").value=c||"#14724a";
+ $("swatches").replaceChildren(...[["Green","#14724a"],["Blue","#1d63c4"],["Purple","#6b3fc4"],["Teal","#0b7285"],["Orange","#b45309"],["Pink","#b8336a"]].map(([n,v])=>{const on=(c||"#14724a")===v,x=btn(on?"✓ "+n:n,()=>{if(n==="Green")delete data.color;else data.color=v;changed()});x.style.cssText="flex:1 1 5rem;color:#fff;background:"+v;x.setAttribute("aria-label",n+(on?", selected":""));return x}));
 }
+$("color").onchange=()=>{data.color=$("color").value;changed()};
+const num=v=>typeof v==="number"&&isFinite(v),months=o=>!!o&&typeof o==="object"&&Object.values(o).every(num);
+const entry=c=>!!c&&typeof c.n==="string"&&num(c.l)&&months(c.s)&&(c.m===undefined||months(c.m));
+const cl=x=>Array.isArray(x)&&x.every(c=>entry(c)&&(c.items===undefined||Array.isArray(c.items)&&c.items.every(entry)));
+const valid=x=>!!x&&cl(x.personal)&&cl(x.business)&&(x.biz===undefined||Array.isArray(x.biz)&&x.biz.every(b=>typeof b.name==="string"&&cl(x[b.id])))&&(x.color===undefined||hex(x.color))&&(x.inc===undefined||Object.values(x.inc).every(months))&&(x.hist===undefined||Object.values(x.hist).every(a=>Array.isArray(a)&&a.every(e=>num(e.a)&&typeof e.d==="string")));
+let picked=null;
+$("file").onchange=async()=>{picked=null;$("res").hidden=true;const f=$("file").files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!valid(x))throw 0;picked=x;$("res").hidden=false;$("bmsg").textContent="This replaces everything now on the page."}catch(e){$("bmsg").textContent="That file is not a budget backup."}};
+$("res").onclick=()=>{if(!picked)return;const {hist:h={},...rest}=picked;for(const m in hist)dirty.add(m);for(const m in h)dirty.add(m);data=rest;hist=h;picked=null;open=sub=null;upgrade();rebuild();$("res").hidden=true;$("file").value="";$("bmsg").textContent="Backup restored.";changed()};
+(async()=>{const dl=window.claude&&await claude.use("downloads");$("dl").hidden=false;$("dl").onclick=async()=>{const filename="my-budget-backup-"+today()+".json",text=JSON.stringify(mine(),null,1);try{if(dl){await dl.save({filename,data:text})}else{const a=el("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}catch(e){$("bmsg").textContent="The backup was not downloaded."}}})();
 
-$("pick").onclick=async()=>{
-  if(!window.showDirectoryPicker){say("This browser cannot open folders. Use an up-to-date Chrome.");return}
-  try{
-    const h=await showDirectoryPicker({mode:"readwrite"});
-    connect(h);
-    store("readwrite",s=>s.put(h,"dir")).catch(()=>{});
-  }catch(e){say("Folder not opened: "+e.message)}
+let jdir=null,me="",mineOps={},others={},base={},baseInc={},pending=false,chain=Promise.resolve(),jtimer,reading=false,seen="";
+function mine(){const {joint,...rest}=data,{joint:_,...inc}=data.inc||{},h={};for(const m in hist)h[m]=hist[m].filter(e=>e.t!=="joint");return {...rest,inc,hist:h}}
+const jsay=t=>{$("jstat").textContent=t;if(jdir)$("status").textContent=tab==="joint"?t:$("status").textContent};
+const newest=(into,from)=>{for(const k in from){const v=from[k];if(Array.isArray(v)&&(!into[k]||v[0]>into[k][0]))into[k]=v}return into};
+const merged=()=>Object.values(others).reduce((a,o)=>newest(a,o),newest({},mineOps));
+function flat(){
+ const f={},cats=data.joint||[];
+ const lims=o=>{for(const m in o.m||{})f["lim:"+o.id+":"+m]=o.m[m]};
+ for(const c of cats){f["cat:"+c.id]={n:c.n,c:c.c||(c.c=Date.now())};lims(c);for(const i of c.items||[]){f["item:"+c.id+":"+i.id]={n:i.n,c:i.c||(i.c=Date.now())};lims(i)}}
+ f.ord=cats.map(c=>c.id);
+ for(const m in hist)for(const e of hist[m])if(e.t==="joint")f["ent:"+e.id]={c:e.c,i:e.i,a:e.a,d:e.d,n:e.n,by:e.by};
+ return f;
+}
+function rebuild(){
+ if(!jdir)return;
+ const all=merged(),live=Object.entries(all).filter(([,v])=>v[1]!==null).map(([k,v])=>[k.split(":"),v[1]]);
+ const of=t=>live.filter(x=>x[0][0]===t);
+ const m=id=>Object.fromEntries(of("lim").filter(([k])=>k[1]===id).map(([k,v])=>[k[2],v]));
+ const ord=all.ord?.[1]||[],pos=c=>{const n=ord.indexOf(c.id);return n<0?1e9:n};
+ data.joint=of("cat").map(([k,v])=>({id:k[1],n:v.n,c:v.c,l:0,s:{},m:m(k[1]),items:of("item").filter(([j])=>j[1]===k[1]).map(([j,w])=>({id:j[2],n:w.n,c:w.c,l:0,s:{},m:m(j[2])})).sort((a,b)=>a.c-b.c)})).sort((a,b)=>pos(a)-pos(b)||a.c-b.c);
+ const inc={};for(const [k,v] of of("inc"))inc[k[2]]=round((inc[k[2]]||0)+v);
+ (data.inc??={}).joint=inc;
+ for(const k in hist)hist[k]=hist[k].filter(e=>e.t!=="joint");
+ for(const [k,v] of of("ent"))(hist[v.d.slice(0,7)]??=[]).push({id:k[1],t:"joint",...v});
+ base=flat();baseInc={...inc};
+}
+function put(k,v){const old=merged()[k];mineOps[k]=[Math.max(Date.now(),old?old[0]+1:0),v]}
+function commit(){
+ if(!jdir)return;
+ const now=flat(),inc=data.inc?.joint||{};let any=false;
+ for(const k of new Set([...Object.keys(now),...Object.keys(base)]))if(JSON.stringify(now[k])!==JSON.stringify(base[k])){put(k,now[k]===undefined?null:now[k]);any=true}
+ for(const m in inc){const v=round(inc[m]-(baseInc[m]||0));if(v){put("inc:"+uid()+":"+m,v);any=true}}
+ if(any){rebuild();write()}
+}
+const fileName=()=>"joint-"+me.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"-")+".json";
+function write(){
+ pending=true;
+ chain=chain.then(async()=>{try{const f=await jdir.getFileHandle(fileName(),{create:true}),w=await f.createWritable();await w.write(JSON.stringify({name:me,ops:mineOps}));await w.close();pending=false;jsay("Saved to the sync folder.")}catch(e){jsay("Not saved to the folder yet. Keep the app open; it will retry.")}});
+}
+const readFile=async f=>{const t=await (await f.getFile()).text();return JSON.parse(t).ops};
+async function poll(){
+ if(reading)return;reading=true;
+ try{
+  for await(const [n,f] of jdir.entries()){
+   if(f.kind!=="file"||!/^joint-.*\.json$/.test(n))continue;
+   try{const ops=await readFile(f);if(n===fileName())newest(mineOps,ops);else others[n]=ops}catch(e){}
+  }
+  if(pending)write();
+  const sig=JSON.stringify(merged()),a=document.activeElement;
+  if(sig!==seen&&!(a?.tagName==="INPUT"&&$("list").contains(a))){seen=sig;rebuild();draw()}
+ }catch(e){jsay("Could not read the folder. Reconnect it.")}
+ reading=false;
+}
+function idb(mode,fn){return new Promise((ok,no)=>{const o=indexedDB.open("budgetsync",1);o.onupgradeneeded=()=>o.result.createObjectStore("k");o.onerror=()=>no(o.error);o.onsuccess=()=>{const r=fn(o.result.transaction("k",mode).objectStore("k"));r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}})}
+async function connect(dir){
+ me=$("jname").value.trim();if(!me){jsay("Enter your name first.");return}
+ let own={};
+ try{const f=await dir.getFileHandle(fileName());own=await readFile(f);if(!own)throw 0}
+ catch(e){if(e?.name!=="NotFoundError"){jsay("Your file in this folder could not be read, so nothing was changed. Try again after it syncs.");return}}
+ jdir=dir;mineOps=own;others={};seen="";$("jname").disabled=$("jpick").disabled=true;$("jagain").hidden=true;
+ try{localStorage.setItem("jointName",me)}catch(e){}
+ rebuild();draw();jsay("Connected to “"+dir.name+"”.");
+ clearInterval(jtimer);jtimer=setInterval(poll,3000);poll();
+}
+try{$("jname").value=localStorage.getItem("jointName")||""}catch(e){}
+$("jpick").onclick=async()=>{
+ if(!$("jname").value.trim()){jsay("Enter your name first.");return}
+ if(!window.showDirectoryPicker){jsay("Folder sync needs your hosted copy, opened in an up-to-date Chrome.");return}
+ try{const d=await showDirectoryPicker({mode:"readwrite"});await connect(d);if(jdir)idb("readwrite",s=>s.put(d,"dir")).catch(()=>{})}catch(e){jsay("Folder not opened: "+e.message)}
 };
-
-store("readonly",s=>s.get("dir")).then(h=>{
-  if(!h)return;
-  $("again").hidden=false;
-  $("again").onclick=async()=>{
-    try{
-      if(await h.requestPermission({mode:"readwrite"})==="granted")connect(h);
-      else say("Permission was not given.");
-    }catch(e){say("Could not reconnect: "+e.message)}
-  };
-}).catch(()=>{});
-
-$("save").onclick=async()=>{
-  const name=$("name").value.trim(),note=$("note").value.trim();
-  const safe=name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"-");
-  if(!dir){say("Choose your folder first.");return}
-  if(!name||!note){say("Enter your name and a note.");return}
-  try{
-    localStorage.setItem("syncName",name);
-  }catch(e){}
-  try{
-    const file=await dir.getFileHandle("note-"+safe+".json",{create:true});
-    const w=await file.createWritable();
-    await w.write(JSON.stringify({name,note,time:Date.now()}));
-    await w.close();
-    $("note").value="";
-    read();
-  }catch(e){say("Could not save: "+e.message)}
-};
+idb("readonly",s=>s.get("dir")).then(d=>{if(!d)return;$("jagain").hidden=false;$("jagain").onclick=async()=>{try{if(await d.requestPermission({mode:"readwrite"})==="granted")await connect(d);else jsay("Permission was not given.")}catch(e){jsay("Could not reconnect: "+e.message)}}}).catch(()=>{});
+$("jdl").onclick=()=>{const a=el("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({joint:merged()})],{type:"application/json"}));a.download="joint-backup-"+today()+".bak.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+let jpicked=null;
+$("jfile").onchange=async()=>{jpicked=null;$("jres").hidden=true;const f=$("jfile").files[0];if(!f)return;try{const x=JSON.parse(await f.text()).joint;if(!x||typeof x!=="object")throw 0;jpicked=x;$("jres").hidden=false}catch(e){jsay("That file is not a Joint backup.")}};
+$("jres").onclick=()=>{if(!jpicked)return;const all=merged();for(const k in all)if(!jpicked[k]&&all[k][1]!==null)put(k,null);for(const k in jpicked)put(k,jpicked[k][1]);jpicked=null;$("jres").hidden=true;$("jfile").value="";rebuild();write();draw()};
+const ready=t=>{upgrade();$("status").textContent=t;$("app").hidden=$("nav").hidden=false;draw()};
+function local(){
+ try{const x=JSON.parse(localStorage.getItem("budget"));if(x){const {hist:h={},...rest}=x;data=rest;hist=h}}catch(e){}
+ save=()=>{try{localStorage.setItem("budget",JSON.stringify(mine()))}catch(e){$("status").textContent="Could not save on this device."}};
+ ready("Saved on this device only.");
+}
+const copy=x=>JSON.parse(JSON.stringify(x));
+(async()=>{
+ const db=window.claude&&await claude.use("db"),user=window.claude&&await claude.use("user"),id=user&&await user.id();
+ if(!db||!id)return local();
+ const ref=db.collection("data/users/"+id).doc("budget"),log=db.collection("data/users/"+id+"/log/months");
+ let busy=false,again=false,main,months_;
+ save=async()=>{
+  if(busy){again=true;return}busy=true;
+  try{do{again=false;$("status").textContent="Saving…";
+   for(const m of [...dirty]){dirty.delete(m);try{await log.doc(m).set({e:copy((hist[m]||[]).filter(e=>e.t!=="joint"))})}catch(e){dirty.add(m);throw e}}
+   const {hist:_,...own}=mine();await ref.set(copy(own))}while(again);$("status").textContent="Saved to your account."}
+  catch(e){$("status").textContent="Not saved. Check your connection and make the change again."}
+  busy=false;
+ };
+ const fail=()=>{$("status").textContent="Could not load your budget. Try reopening the page."};
+ const slow=setTimeout(()=>$("status").textContent="Still loading. Check your connection.",10000);
+ const show=()=>{if(main===undefined||!months_||busy||dirty.size)return;clearTimeout(slow);if(main)data=copy(main);hist=copy(months_);rebuild();if($("app").hidden||document.activeElement?.tagName!=="INPUT")ready("Saved to your account.")};
+ ref.onSnapshot(s=>{if(s.metadata?.fromCache)return;main=s.exists?s.data():null;show()},fail);
+ log.onSnapshot(q=>{if(q.metadata?.fromCache)return;months_={};q.docs.forEach(x=>months_[x.id]=x.data().e||[]);show()},fail);
+})().catch(()=>{$("status").textContent="Could not load your budget. Try reopening the page."});
 </script></body></html>
