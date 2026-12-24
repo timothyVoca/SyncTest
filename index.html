@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sync Test</title>
+<style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:auto;padding:1rem}
+input,button{font:inherit;padding:.65rem;border-radius:.5rem;border:1px solid #888;width:100%;box-sizing:border-box;margin:.3rem 0}
+li{margin:.4rem 0;overflow-wrap:anywhere}
+</style></head><body>
+<h1>Folder sync test</h1>
+<input id="name" placeholder="Your name (use a different one on each phone)">
+<button id="pick">Choose sync folder</button>
+<button id="again" hidden>Reconnect to last folder</button>
+<input id="note" placeholder="Type a test note">
+<button id="save">Save note</button>
+<p id="status">Choose your folder to begin.</p>
+<ul id="list"></ul>
+<script>
+const $=id=>document.getElementById(id);
+let dir=null,timer=null,reading=false;
+const say=t=>$("status").textContent=t;
+try{$("name").value=localStorage.getItem("syncName")||""}catch(e){}
+
+function store(mode,fn){
+  return new Promise((ok,no)=>{
+    const open=indexedDB.open("synctest",1);
+    open.onupgradeneeded=()=>open.result.createObjectStore("k");
+    open.onerror=()=>no(open.error);
+    open.onsuccess=()=>{
+      const r=fn(open.result.transaction("k",mode).objectStore("k"));
+      r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);
+    };
+  });
+}
+
+async function read(){
+  if(!dir||reading)return;
+  reading=true;
+  try{
+    const items=[];
+    for await(const [file,handle] of dir.entries()){
+      if(!/^note-.*\.json$/.test(file)||handle.kind!=="file")continue;
+      const li=document.createElement("li");
+      try{
+        const x=JSON.parse(await (await handle.getFile()).text());
+        li.textContent=x.name+": "+x.note+" (saved "+new Date(x.time).toLocaleTimeString()+")";
+      }catch(e){li.textContent=file+": not ready yet"}
+      items.push(li);
+    }
+    $("list").replaceChildren(...items);
+    say("Connected to “"+dir.name+"”. Last checked "+new Date().toLocaleTimeString()+".");
+  }catch(e){say("Could not read the folder: "+e.message)}
+  reading=false;
+}
+
+function connect(handle){
+  dir=handle;clearInterval(timer);timer=setInterval(read,3000);read();
+}
+
+$("pick").onclick=async()=>{
+  if(!window.showDirectoryPicker){say("This browser cannot open folders. Use an up-to-date Chrome.");return}
+  try{
+    const h=await showDirectoryPicker({mode:"readwrite"});
+    connect(h);
+    store("readwrite",s=>s.put(h,"dir")).catch(()=>{});
+  }catch(e){say("Folder not opened: "+e.message)}
+};
+
+store("readonly",s=>s.get("dir")).then(h=>{
+  if(!h)return;
+  $("again").hidden=false;
+  $("again").onclick=async()=>{
+    try{
+      if(await h.requestPermission({mode:"readwrite"})==="granted")connect(h);
+      else say("Permission was not given.");
+    }catch(e){say("Could not reconnect: "+e.message)}
+  };
+}).catch(()=>{});
+
+$("save").onclick=async()=>{
+  const name=$("name").value.trim(),note=$("note").value.trim();
+  const safe=name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"-");
+  if(!dir){say("Choose your folder first.");return}
+  if(!name||!note){say("Enter your name and a note.");return}
+  try{
+    localStorage.setItem("syncName",name);
+  }catch(e){}
+  try{
+    const file=await dir.getFileHandle("note-"+safe+".json",{create:true});
+    const w=await file.createWritable();
+    await w.write(JSON.stringify({name,note,time:Date.now()}));
+    await w.close();
+    $("note").value="";
+    read();
+  }catch(e){say("Could not save: "+e.message)}
+};
+</script></body></html>
