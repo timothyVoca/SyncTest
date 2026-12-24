@@ -37,14 +37,14 @@ main{padding-bottom:5.5rem}
 <div class="row" id="mrow" style="flex-wrap:nowrap"><button id="prev">‹ Earlier</button><strong id="month" style="text-align:center"></strong><button id="next">Later ›</button></div>
 <div class="mut" id="status">Loading…</div>
 <div id="app" hidden>
-<div class="card" id="jc" hidden><strong>Joint budget folder</strong>
+<details class="card" id="jc" hidden open><summary style="cursor:pointer;padding:.2rem 0"><strong>Joint budget folder</strong></summary>
 <div class="row"><input id="jname" placeholder="Your name"></div>
 <div class="row"><button class="go" id="jpick">Choose sync folder</button><button id="jagain" hidden>Reconnect</button></div>
 <div class="mut" id="jstat">Use a different name on each phone, and keep it the same afterwards.</div>
 <div id="jback" hidden><div class="row"><button id="jdl">Download Joint backup</button></div>
 <div class="mut">Restore a Joint backup (replaces the Joint budget for you both):</div>
 <div class="row"><input type="file" id="jfile" accept=".json,application/json"></div>
-<div class="row"><button id="jres" class="bad" hidden>Replace Joint budget</button></div></div></div>
+<div class="row"><button id="jres" class="bad" hidden>Replace Joint budget</button></div></div></details>
 <section data-s="Home">
 <div class="card" id="total"></div>
 <div class="card"><strong>Quick add spending</strong>
@@ -70,15 +70,15 @@ main{padding-bottom:5.5rem}
 <details class="card"><summary style="cursor:pointer;padding:.2rem 0"><strong>App colour</strong></summary>
 <div class="row" id="swatches" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))"></div>
 <div class="row"><label for="color">Custom colour</label><input type="color" id="color" style="height:2.8rem;padding:.25rem"></div></details>
-<div class="card"><strong>Businesses</strong>
+<details class="card"><summary style="cursor:pointer;padding:.2rem 0"><strong>Businesses</strong></summary>
 <div class="row"><input id="bn" placeholder="Business name"><button id="badd">Add business</button><button id="bren">Rename current</button></div>
-<div class="row"><button id="bdel" class="bad" hidden>Delete current business</button></div></div>
-<div class="card"><strong>Backup</strong>
+<div class="row"><button id="bdel" class="bad" hidden>Delete current business</button></div></details>
+<details class="card"><summary style="cursor:pointer;padding:.2rem 0"><strong>Backup</strong></summary>
 <div class="row"><button class="go" id="dl" hidden>Download backup</button></div>
 <div class="mut">Restore from a backup file:</div>
 <div class="row"><input type="file" id="file" accept=".json,application/json"></div>
 <div class="row"><button id="res" hidden>Replace my budget with this file</button></div>
-<div class="mut" id="bmsg"></div></div>
+<div class="mut" id="bmsg"></div></details>
 </section>
 </div></main>
 <nav id="nav" aria-label="Sections" hidden></nav>
@@ -256,7 +256,7 @@ async function connect(dir){
  catch(e){if(e?.name!=="NotFoundError"){jsay("Your file in this folder could not be read, so nothing was changed. Try again after it syncs.");return}}
  jdir=dir;mineOps=own;others={};seen="";$("jname").disabled=$("jpick").disabled=true;$("jagain").hidden=true;
  try{localStorage.setItem("jointName",me)}catch(e){}
- rebuild();draw();jsay("Connected to “"+dir.name+"”.");
+ rebuild();draw();$("jc").open=false;jsay("Connected to “"+dir.name+"”.");
  clearInterval(jtimer);jtimer=setInterval(poll,3000);poll();
 }
 try{$("jname").value=localStorage.getItem("jointName")||""}catch(e){}
