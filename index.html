@@ -36,6 +36,7 @@ main{padding-bottom:5.5rem}
 <div class="row" id="tabs"></div>
 <div class="row" id="mrow" style="flex-wrap:nowrap"><button id="prev">‹ Earlier</button><strong id="month" style="text-align:center"></strong><button id="next">Later ›</button></div>
 <div class="mut" id="status">Loading…</div>
+<div class="row" id="prow" hidden><button class="go" id="pagain">Reconnect my devices</button></div>
 <div id="app" hidden>
 <details class="card" id="jc" hidden open><summary style="cursor:pointer;padding:.2rem 0"><strong>Joint budget folder</strong></summary>
 <div class="row"><input id="jname" placeholder="Your name"></div>
@@ -70,6 +71,11 @@ main{padding-bottom:5.5rem}
 <details class="card"><summary style="cursor:pointer;padding:.2rem 0"><strong>App colour</strong></summary>
 <div class="row" id="swatches" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr))"></div>
 <div class="row"><label for="color">Custom colour</label><input type="color" id="color" style="height:2.8rem;padding:.25rem"></div></details>
+<details class="card" id="pc"><summary style="cursor:pointer;padding:.2rem 0"><strong>Sync my devices</strong></summary>
+<div class="mut">Use a folder shared only by your own devices, not the Joint folder.</div>
+<div class="row"><input id="pname" placeholder="This device, e.g. Phone"></div>
+<div class="row"><button class="go" id="ppick">Choose my sync folder</button></div>
+<div class="mut" id="pstat">Set up the device with your current figures first.</div></details>
 <details class="card"><summary style="cursor:pointer;padding:.2rem 0"><strong>Businesses</strong></summary>
 <div class="row"><input id="bn" placeholder="Business name"><button id="badd">Add business</button><button id="bren">Rename current</button></div>
 <div class="row"><button id="bdel" class="bad" hidden>Delete current business</button></div></details>
@@ -99,7 +105,7 @@ function upgrade(){
  for(const t of ["personal",...data.biz.map(b=>b.id)])for(const c of data[t]??=[]){c.id??=uid();for(const i of c.items??[])i.id??=uid()}
  if(tab!=="personal"&&tab!=="joint"&&!data.biz.some(b=>b.id===tab))tab="personal";
 }
-const changed=()=>{commit();save();draw()};
+const changed=()=>{commit();pcommit();save();draw()};
 const entries=k=>(hist[k]||[]).filter(e=>e.t===tab);
 const spentOf=(o,c,i,k)=>(o.s[k]||0)+add(entries(k).filter(e=>e.c===c&&(i===undefined||e.i===i)).map(e=>e.a));
 const catSpent=(c,k)=>spentOf(c,c.id,undefined,k)+add((c.items||[]).map(i=>i.s[k]||0));
@@ -116,6 +122,7 @@ const arrow=(up,name,fn)=>{const x=btn(up?"▲":"▼",fn);x.style.flex="none";x.
 function draw(){
  const k=key(),cats=data[tab]||[];
  paint();
+ $("pc").hidden=tab==="joint";$("prow").hidden=!(P&&!pdir&&psaved&&tab!=="joint");
  $("mrow").hidden=page==="Settings";
  document.querySelectorAll("section").forEach(s=>s.hidden=s.dataset.s!==page||(tab==="joint"&&!jdir));
  $("jc").hidden=tab!=="joint"||!!jdir&&page!=="Settings";$("jback").hidden=!jdir;
@@ -161,9 +168,9 @@ function draw(){
  const carry=add([...past].filter(m=>m<k).map(m=>(inc[m]||0)-spentAll(m))),A=carry+I-S;
  $("total").replaceChildren(el("div","mut","Available funds"),el("div","big"+(A<0?" bad":""),money(A)),bar(S,Math.max(carry+I,0.01)),el("div","mut","Carried over "+money(carry)+" · income "+money(I)+" · spent "+money(S)),el("div",L>carry+I?"bad":"mut","Budgeted "+money(L)+" · "+(L>carry+I?money(L-carry-I)+" more than you have":money(carry+I-L)+" still to plan")));
  $("avail").replaceChildren(...[...$("total").childNodes].map(x=>x.cloneNode(true)));
- const prev=ym(new Date(d.getFullYear(),d.getMonth()-1,1)),P=spentAll(prev);
+ const prev=ym(new Date(d.getFullYear(),d.getMonth()-1,1)),PS=spentAll(prev);
  const top=cats.map(c=>[c.n,catSpent(c,k),catSpent(c,prev),catLim(c,k)]).filter(x=>x[1]||x[2]).sort((a,b)=>b[1]-a[1]);
- $("sum").replaceChildren(el("div","",money(S)+" spent this month · "+(S===P?"same as":money(Math.abs(S-P))+(S>P?" more than":" less than"))+" last month"),...top.map(([n,s,p,l])=>el("div",l&&s>l?"bad":"mut",n+": "+money(s)+" (last month "+money(p)+")"+(l&&s>l?" · over limit":""))));
+ $("sum").replaceChildren(el("div","",money(S)+" spent this month · "+(S===PS?"same as":money(Math.abs(S-PS))+(S>PS?" more than":" less than"))+" last month"),...top.map(([n,s,p,l])=>el("div",l&&s>l?"bad":"mut",n+": "+money(s)+" (last month "+money(p)+")"+(l&&s>l?" · over limit":""))));
  const rows=entries(k).sort((a,b)=>b.d.localeCompare(a.d)).map(e=>{const c=cats.find(x=>x.id===e.c),i=c?.items?.find(x=>x.id===e.i);return [e.d+" · "+(c?c.n:"Deleted category")+(i?" › "+i.n:"")+" · "+money(e.a)+(e.n?" · "+e.n:"")+(e.by?" · by "+e.by:""),()=>{hist[k]=hist[k].filter(x=>x.id!==e.id);dirty.add(k)}]});
  cats.forEach(c=>[c,...(c.items||[])].forEach(o=>{if(o.s[k])rows.push(["Earlier total, no details · "+(o===c?c.n:c.n+" › "+o.n)+" · "+money(o.s[k]),()=>delete o.s[k]])}));
  $("hist").replaceChildren(...rows.slice(0,shown).map(([text,del])=>{const x=confirmBtn("Delete",del);x.style.flex="none";const r=row(el("span","mut",text),x);r.style.flexWrap="nowrap";return r}));
@@ -193,7 +200,7 @@ const valid=x=>!!x&&cl(x.personal)&&cl(x.business)&&(x.biz===undefined||Array.is
 let picked=null;
 $("file").onchange=async()=>{picked=null;$("res").hidden=true;const f=$("file").files[0];if(!f)return;try{const x=JSON.parse(await f.text());if(!valid(x))throw 0;picked=x;$("res").hidden=false;$("bmsg").textContent="This replaces everything now on the page."}catch(e){$("bmsg").textContent="That file is not a budget backup."}};
 $("res").onclick=()=>{if(!picked)return;const {hist:h={},...rest}=picked;for(const m in hist)dirty.add(m);for(const m in h)dirty.add(m);data=rest;hist=h;picked=null;open=sub=null;upgrade();rebuild();$("res").hidden=true;$("file").value="";$("bmsg").textContent="Backup restored.";changed()};
-(async()=>{const dl=window.claude&&await claude.use("downloads");$("dl").hidden=false;$("dl").onclick=async()=>{const filename="my-budget-backup-"+today()+".json",text=JSON.stringify(mine(),null,1);try{if(dl){await dl.save({filename,data:text})}else{const a=el("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}}catch(e){$("bmsg").textContent="The backup was not downloaded."}}})();
+(async()=>{const dl=window.claude&&await claude.use("downloads");$("dl").hidden=false;$("dl").onclick=async()=>{const filename="my-budget-backup-"+today()+".json",text=JSON.stringify(mine(),null,1);try{if(dl){await dl.save({filename,data:text})}else{await saveFile(filename,text)}}catch(e){$("bmsg").textContent="The backup was not downloaded."}}})();
 
 let jdir=null,me="",mineOps={},others={},base={},baseInc={},pending=false,chain=Promise.resolve(),jtimer,reading=false,seen="";
 function mine(){const {joint,...rest}=data,{joint:_,...inc}=data.inc||{},h={};for(const m in hist)h[m]=hist[m].filter(e=>e.t!=="joint");return {...rest,inc,hist:h}}
@@ -234,13 +241,15 @@ function write(){
  pending=true;
  chain=chain.then(async()=>{try{const f=await jdir.getFileHandle(fileName(),{create:true}),w=await f.createWritable();await w.write(JSON.stringify({name:me,ops:mineOps}));await w.close();pending=false;jsay("Saved to the sync folder.")}catch(e){jsay("Not saved to the folder yet. Keep the app open; it will retry.")}});
 }
+const jcache={},pcache={};
+async function cached(n,f,c){const file=await f.getFile(),sig=file.lastModified+":"+file.size;if(c[n]?.sig!==sig)c[n]={sig,ops:JSON.parse(await file.text()).ops};return c[n].ops}
 const readFile=async f=>{const t=await (await f.getFile()).text();return JSON.parse(t).ops};
 async function poll(){
  if(reading)return;reading=true;
  try{
   for await(const [n,f] of jdir.entries()){
    if(f.kind!=="file"||!/^joint-.*\.json$/.test(n))continue;
-   try{const ops=await readFile(f);if(n===fileName())newest(mineOps,ops);else others[n]=ops}catch(e){}
+   try{const ops=await cached(n,f,jcache);if(n===fileName())newest(mineOps,ops);else others[n]=ops}catch(e){}
   }
   if(pending)write();
   const sig=JSON.stringify(merged()),a=document.activeElement;
@@ -266,15 +275,122 @@ $("jpick").onclick=async()=>{
  try{const d=await showDirectoryPicker({mode:"readwrite"});await connect(d);if(jdir)idb("readwrite",s=>s.put(d,"dir")).catch(()=>{})}catch(e){jsay("Folder not opened: "+e.message)}
 };
 idb("readonly",s=>s.get("dir")).then(d=>{if(!d)return;$("jagain").hidden=false;$("jagain").onclick=async()=>{try{if(await d.requestPermission({mode:"readwrite"})==="granted")await connect(d);else jsay("Permission was not given.")}catch(e){jsay("Could not reconnect: "+e.message)}}}).catch(()=>{});
-$("jdl").onclick=()=>{const a=el("a");a.href=URL.createObjectURL(new Blob([JSON.stringify({joint:merged()})],{type:"application/json"}));a.download="joint-backup-"+today()+".bak.json";document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+$("jdl").onclick=()=>saveFile("joint-backup-"+today()+".bak.json",JSON.stringify({joint:merged()})).catch(()=>jsay("The backup was not saved."));
+async function saveFile(name,text){
+ if(window.showSaveFilePicker){
+  try{const f=await showSaveFilePicker({suggestedName:name,types:[{description:"Backup",accept:{"application/json":[".json"]}}]}),w=await f.createWritable();await w.write(text);await w.close();return}
+  catch(e){if(e.name==="AbortError")return}
+ }
+ const a=el("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
 let jpicked=null;
 $("jfile").onchange=async()=>{jpicked=null;$("jres").hidden=true;const f=$("jfile").files[0];if(!f)return;try{const x=JSON.parse(await f.text()).joint;if(!x||typeof x!=="object")throw 0;jpicked=x;$("jres").hidden=false}catch(e){jsay("That file is not a Joint backup.")}};
 $("jres").onclick=()=>{if(!jpicked)return;const all=merged();for(const k in all)if(!jpicked[k]&&all[k][1]!==null)put(k,null);for(const k in jpicked)put(k,jpicked[k][1]);jpicked=null;$("jres").hidden=true;$("jfile").value="";rebuild();write();draw()};
+
+let P=null,pdir=null,psaved=null,pbase={},pbaseInc={},ptimer,pbusy=false,pwriting=Promise.resolve(),ppending=false,pasked="";
+const psay=t=>{$("pstat").textContent=t;$("status").textContent=t};
+const tabs=()=>["personal",...(data.biz||[]).map(b=>b.id)];
+const pincs=()=>{const o={};for(const t of tabs())for(const m in data.inc?.[t]||{})o[t+":"+m]=data.inc[t][m];return o};
+const pmerged=()=>Object.values(P.others).reduce((a,o)=>newest(a,o),newest({},P.ops));
+function pflat(){
+ const f={};
+ const vals=o=>{for(const m in o.m||{})f["lim:"+o.id+":"+m]=o.m[m];for(const m in o.s||{})f["s:"+o.id+":"+m]=o.s[m]};
+ (data.biz||[]).forEach((b,n)=>f["biz:"+b.id]={name:b.name,c:b.c||(b.c=n+1)});
+ for(const t of tabs()){
+  (data[t]||[]).forEach((c,n)=>{f["cat:"+t+":"+c.id]={n:c.n,c:c.c||(c.c=Date.now()+n),l:c.l};vals(c);(c.items||[]).forEach((i,j)=>{f["item:"+t+":"+c.id+":"+i.id]={n:i.n,c:i.c||(i.c=Date.now()+j),l:i.l};vals(i)})});
+  f["ord:"+t]=(data[t]||[]).map(c=>c.id);
+ }
+ for(const m in hist)for(const e of hist[m])if(e.t!=="joint")f["ent:"+e.id]={t:e.t,c:e.c,i:e.i,a:e.a,d:e.d,n:e.n};
+ if(data.color)f.color=data.color;
+ return f;
+}
+function prebuild(){
+ const all=pmerged(),live=Object.entries(all).filter(([,v])=>v[1]!==null).map(([k,v])=>[k.split(":"),v[1]]);
+ const of=t=>live.filter(x=>x[0][0]===t);
+ const vals=(pre,id)=>Object.fromEntries(of(pre).filter(([k])=>k[1]===id).map(([k,v])=>[k[2],v]));
+ const obj=(id,v)=>({id,n:v.n,c:v.c,l:v.l||0,m:vals("lim",id),s:vals("s",id)});
+ const next={biz:of("biz").map(([k,v])=>({id:k[1],name:v.name,c:v.c})).sort((a,b)=>a.c-b.c),inc:{}};
+ if(data.joint)next.joint=data.joint;
+ if(data.inc?.joint)next.inc.joint=data.inc.joint;
+ if(all.color?.[1])next.color=all.color[1];
+ for(const t of ["personal",...next.biz.map(b=>b.id)]){
+  const ord=all["ord:"+t]?.[1]||[],pos=c=>{const n=ord.indexOf(c.id);return n<0?1e9:n};
+  next[t]=of("cat").filter(([k])=>k[1]===t).map(([k,v])=>({...obj(k[2],v),items:of("item").filter(([j])=>j[1]===t&&j[2]===k[2]).map(([j,w])=>obj(j[3],w)).sort((a,b)=>a.c-b.c)})).sort((a,b)=>pos(a)-pos(b)||a.c-b.c);
+ }
+ for(const [k,v] of of("inc")){const o=(next.inc[k[1]]??={});o[k[3]]=round((o[k[3]]||0)+v)}
+ data=next;
+ for(const m in hist)hist[m]=hist[m].filter(e=>e.t==="joint");
+ for(const [k,v] of of("ent"))(hist[v.d.slice(0,7)]??=[]).push({id:k[1],...v});
+ upgrade();pbase=pflat();pbaseInc=pincs();
+}
+function pput(k,v){const old=pmerged()[k];P.ops[k]=[Math.max(Date.now(),old?old[0]+1:0),v]}
+function pcommit(){
+ if(!P)return;
+ const now=pflat(),inc=pincs();let any=false;
+ for(const k of new Set([...Object.keys(now),...Object.keys(pbase)]))if(JSON.stringify(now[k])!==JSON.stringify(pbase[k])){pput(k,now[k]===undefined?null:now[k]);any=true}
+ for(const key of new Set([...Object.keys(inc),...Object.keys(pbaseInc)])){const v=round((inc[key]||0)-(pbaseInc[key]||0));if(v){const [t,m]=key.split(":");pput("inc:"+t+":"+uid()+":"+m,v);any=true}}
+ if(any){prebuild();pwrite()}
+}
+const pfile=n=>"mine-"+n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"-")+".json";
+function pwrite(){
+ ppending=true;if(!pdir)return;
+ pwriting=pwriting.then(async()=>{try{const f=await pdir.getFileHandle(pfile(P.name),{create:true}),w=await f.createWritable();await w.write(JSON.stringify({name:P.name,ops:P.ops}));await w.close();ppending=false;psay("Synced to your folder.")}catch(e){psay("Not saved to the folder yet. It will retry.")}});
+}
+async function ppoll(){
+ if(pbusy||!pdir)return;pbusy=true;
+ try{
+  const before=JSON.stringify(pmerged());
+  for await(const [n,f] of pdir.entries()){
+   if(f.kind!=="file"||!/^mine-.*\.json$/.test(n))continue;
+   try{const ops=await cached(n,f,pcache);if(n===pfile(P.name))newest(P.ops,ops);else P.others[n]=ops}catch(e){}
+  }
+  if(ppending)pwrite();
+  const a=document.activeElement;
+  if(JSON.stringify(pmerged())!==before||JSON.stringify(pflat())!==JSON.stringify(pbase)){
+   if(!(a?.tagName==="INPUT"&&$("list").contains(a))){prebuild();save();draw()}
+  }
+ }catch(e){psay("Could not read your folder. Reconnect it.")}
+ pbusy=false;
+}
+async function pconnect(dir){
+ const name=(P?P.name:$("pname").value).trim();if(!name){psay("Enter a name for this device.");return}
+ const found=[];
+ for await(const [n,f] of dir.entries()){
+  if(/^joint-.*\.json$/.test(n)){psay("That is your Joint folder. Choose a folder only your devices share.");return}
+  if(f.kind==="file"&&/^mine-.*\.json$/.test(n))found.push([n,f]);
+ }
+ if(!P){
+  if(found.some(([n])=>n===pfile(name))){psay("Another device already uses that name. Choose a different one.");return}
+  const sig=dir.name+":"+found.length;
+  if(pasked!==sig){pasked=sig;psay(found.length?"Budget data found. Connecting replaces Personal and Business on this device with it. Choose the folder again to confirm.":"No budget found here. If this device has your current figures, choose the folder again. If not, wait for the folder to sync.");return}
+  const others={};
+  try{for(const [n,f] of found)others[n]=await cached(n,f,pcache)}catch(e){psay("A file has not finished syncing. Try again shortly.");return}
+  P={name,ops:{},others};
+  if(found.length)prebuild();else{pbase={};pbaseInc={};pcommit()}
+ }
+ pdir=psaved=dir;ppending=true;$("pname").value=P.name;$("pname").disabled=true;
+ save();idb("readwrite",s=>s.put(dir,"pdir")).catch(()=>{});
+ clearInterval(ptimer);ptimer=setInterval(ppoll,3000);await ppoll();draw();
+}
+$("ppick").onclick=async()=>{
+ if(!window.showDirectoryPicker){psay("Folder sync needs your hosted copy in an up-to-date Chrome.");return}
+ try{await pconnect(await showDirectoryPicker({mode:"readwrite"}))}catch(e){psay("Folder not opened: "+e.message)}
+};
+$("pagain").onclick=async()=>{try{if(await psaved.requestPermission({mode:"readwrite"})==="granted")await pconnect(psaved);else psay("Permission was not given.")}catch(e){psay("Could not reconnect. Choose the folder again in Settings.")}};
 const ready=t=>{upgrade();$("status").textContent=t;$("app").hidden=$("nav").hidden=false;draw()};
-function local(){
- try{const x=JSON.parse(localStorage.getItem("budget"));if(x){const {hist:h={},...rest}=x;data=rest;hist=h}}catch(e){}
- save=()=>{try{localStorage.setItem("budget",JSON.stringify(mine()))}catch(e){$("status").textContent="Could not save on this device."}};
- ready("Saved on this device only.");
+async function local(){
+ let st=null;
+ try{st=await idb("readonly",s=>s.get("state"))}catch(e){$("status").textContent="Could not open your saved budget. Close the app and open it again.";return}
+ try{if(!st){const x=JSON.parse(localStorage.getItem("budget"));if(x){const {hist:hh={},...rest}=x;st={data:{...rest,hist:hh}}}}}catch(e){}
+ if(st){const {hist:hh={},...rest}=st.data;data=rest;hist=hh;P=st.sync||null}
+ let queue=Promise.resolve();
+ save=()=>{const snap=copy({data:mine(),sync:P});queue=queue.then(()=>idb("readwrite",s=>s.put(snap,"state"))).catch(()=>{$("status").textContent="Could not save on this device."})};
+ upgrade();
+ if(P){$("pname").value=P.name;$("pname").disabled=true;pbase=pflat();pbaseInc=pincs()}
+ navigator.storage?.persist?.();
+ ready(P?"Saved on this device. Reconnect to sync.":"Saved on this device only.");
+ save();
+ try{psaved=await idb("readonly",s=>s.get("pdir"));draw()}catch(e){}
 }
 const copy=x=>JSON.parse(JSON.stringify(x));
 (async()=>{
